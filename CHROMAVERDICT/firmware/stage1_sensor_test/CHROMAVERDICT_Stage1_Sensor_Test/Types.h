@@ -1,100 +1,95 @@
-// CHROMAVERDICT - shared data types.
+// CHROMAVERDICT - shared data types for the Stage 1 monitor.
 // Kept in a header so the Arduino preprocessor sees them before any
 // auto-generated function prototypes.
 #pragma once
 #include <Arduino.h>
 #include <math.h>
 
-constexpr uint8_t SENSOR_COUNT = 3;   // 0 = light, 1 = temperature, 2 = humidity
+// ---------------------------------------------------------------------------
+// Where a value came from
+// ---------------------------------------------------------------------------
+enum class Source : uint8_t { Real, Held, Simulated, Missing };
 
-// One sensor value. ok == false means the sensor gave no valid reading.
-struct Reading {
-  float value = NAN;
-  bool  ok    = false;
+inline const char* sourceTag(Source s) {
+  switch (s) {
+    case Source::Real:      return "REAL";
+    case Source::Held:      return "HOLD";
+    case Source::Simulated: return "SIM";
+    default:                return "N/A";
+  }
+}
+
+struct Measurement {
+  float  value  = NAN;
+  Source source = Source::Missing;
+  bool valid() const { return source != Source::Missing && !isnan(value); }
 };
 
 // ---------------------------------------------------------------------------
-// Per-sensor level
+// Per-sensor threshold level
 //
-//   TOO LOW | NEAR MIN |          OK          | NEAR MAX | TOO HIGH
-//  --------min------min+band-------------max-band-------max--------->
+//   AlertLow | WarnLow |        Ok         | WarnHigh | AlertHigh
+//  ---------min-------min+band-------max-band-------max----------->
 // ---------------------------------------------------------------------------
-enum class Level : uint8_t { Ok, NearMin, NearMax, TooLow, TooHigh, NotConnected };
+enum class Level : uint8_t { Ok, WarnLow, WarnHigh, AlertLow, AlertHigh, NoData };
 
 inline const char* levelText(Level l) {
   switch (l) {
-    case Level::Ok:      return "OK";
-    case Level::NearMin: return "NEAR MIN";
-    case Level::NearMax: return "NEAR MAX";
-    case Level::TooLow:  return "TOO LOW";
-    case Level::TooHigh: return "TOO HIGH";
-    default:             return "NOT CONNECTED";
+    case Level::Ok:        return "OK";
+    case Level::WarnLow:   return "WARN-LOW";
+    case Level::WarnHigh:  return "WARN-HIGH";
+    case Level::AlertLow:  return "ALERT-LOW";
+    case Level::AlertHigh: return "ALERT-HIGH";
+    default:               return "NO DATA";
   }
 }
 inline bool isAlert(Level l) {
-  return l == Level::TooLow || l == Level::TooHigh || l == Level::NotConnected;
+  return l == Level::AlertLow || l == Level::AlertHigh || l == Level::NoData;
 }
-inline bool isWarning(Level l) { return l == Level::NearMin || l == Level::NearMax; }
+inline bool isWarning(Level l) { return l == Level::WarnLow || l == Level::WarnHigh; }
 
-// Separate minimum and maximum limit for one sensor, plus messages.
+// Separate minimum and maximum limit for one sensor, plus the alert texts.
 struct SensorLimit {
-  const char* name;           // "Light"
-  const char* unit;           // "lux"
-  float       min;            // below  -> TOO LOW alert
-  float       max;            // above  -> TOO HIGH alert
-  float       warnBand;       // within this distance of a limit -> NEAR MIN/MAX
-  const char* lowAlert;       // "LOW BRIGHTNESS - ..."
-  const char* highAlert;      // "HIGH BRIGHTNESS - ..."
-  const char* lowAction;      // suggestion when low
-  const char* highAction;     // suggestion when high
-  const char* missingAlert;   // "LIGHT SENSOR NOT CONNECTED"
-  const char* missingAction;  // wiring suggestion
+  const char* name;        // "Light"
+  const char* unit;        // "lux"
+  float       min;         // below this  -> ALERT-LOW
+  float       max;         // above this  -> ALERT-HIGH
+  float       warnBand;    // within this distance of a limit -> WARNING
+  const char* lowAlert;    // message when below min
+  const char* highAlert;   // message when above max
+  const char* lowAction;   // what the user should do (low)
+  const char* highAction;  // what the user should do (high)
 };
 
 // ---------------------------------------------------------------------------
-// Trend over the last samples
+// Overall status after each measurement
 // ---------------------------------------------------------------------------
-enum class Trend : uint8_t { Unknown, Rising, Falling, Stable };
+enum class Overall : uint8_t { Optimal, Demo, Caution, NotSuitable };
 
-inline const char* trendText(Trend t) {
-  switch (t) {
-    case Trend::Rising:  return "RISING";
-    case Trend::Falling: return "FALLING";
-    case Trend::Stable:  return "STABLE";
-    default:             return "-";
+inline const char* overallText(Overall o) {
+  switch (o) {
+    case Overall::Optimal: return "OPTIMAL";
+    case Overall::Demo:    return "SUITABLE (DEMO)";
+    case Overall::Caution: return "CAUTION";
+    default:               return "NOT SUITABLE";
+  }
+}
+inline const char* overallMeaning(Overall o) {
+  switch (o) {
+    case Overall::Optimal: return "All conditions within limits - ready to read the test strip";
+    case Overall::Demo:    return "Within limits, but some values are simulated/held - demo only";
+    case Overall::Caution: return "A value is close to its limit - result may be less reliable";
+    default:               return "One or more limits exceeded - fix alerts before testing";
   }
 }
 
-// ---------------------------------------------------------------------------
-// Overall test status
-// ---------------------------------------------------------------------------
-enum class Status : uint8_t { Ready, Caution, Wait, NotReady };
+constexpr uint8_t SENSOR_COUNT = 3;   // 0 = light, 1 = temperature, 2 = humidity
 
-inline const char* statusText(Status s) {
-  switch (s) {
-    case Status::Ready:   return "READY";
-    case Status::Caution: return "CAUTION";
-    case Status::Wait:    return "WAIT";
-    default:              return "NOT READY";
-  }
-}
-inline const char* statusMeaning(Status s) {
-  switch (s) {
-    case Status::Ready:   return "Conditions are good and stable - you can test the strip now";
-    case Status::Caution: return "Within limits but close to a limit - result may be less reliable";
-    case Status::Wait:    return "Within limits - waiting for readings to become stable";
-    default:              return "Fix the alerts below before testing";
-  }
-}
-
-// Everything known about the latest measurement (used by Serial + web).
-struct Snapshot {
-  uint32_t sample  = 0;
-  uint32_t uptimeS = 0;
-  Reading  r[SENSOR_COUNT];
-  Level    level[SENSOR_COUNT] = {Level::NotConnected, Level::NotConnected, Level::NotConnected};
-  Trend    trend[SENSOR_COUNT] = {Trend::Unknown, Trend::Unknown, Trend::Unknown};
-  uint8_t  alerts = 0, warnings = 0;
-  uint32_t stableS = 0;
-  Status   status = Status::NotReady;
+struct Evaluation {
+  Level   level[SENSOR_COUNT];
+  Overall overall;
+  uint8_t alerts = 0, warnings = 0;
+  uint8_t real = 0, held = 0, simulated = 0, missing = 0;
 };
+
+enum class OutputMode : uint8_t { Table, Csv, Json };
