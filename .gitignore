@@ -1,0 +1,16 @@
+# Review documents are kept locally, not in the code repository
+*.pdf
+*.pptx
+
+# Arduino / build output
+build/
+*.bin
+*.elf
+*.map
+
+# OS / editor files
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.claude/
