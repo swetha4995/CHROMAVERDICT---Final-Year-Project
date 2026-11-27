@@ -216,6 +216,62 @@ Simulation mode lets the alert logic, limits and overall status be developed and
 end-to-end independently of the light hardware. Simulated values are marked `*`, labelled `SIM`
 in the CSV/JSON output, and counted as *simulated* in the summary line.
 
+## 9a. Cloud dashboard (Supabase + Vercel)
+
+**Live site:** https://chromaverdict.vercel.app
+
+![Dashboard overview](CHROMAVERDICT/docs/dashboard_overview.jpg)
+![History and alerts](CHROMAVERDICT/docs/dashboard_history_alerts.jpg)
+
+```
+ESP32 ──USB──▶ bridge.py ──HTTPS (device token)──▶ Supabase (PostgreSQL + Realtime) ──▶ Dashboard (Vercel)
+```
+
+| Part | Folder | What it does |
+|------|--------|--------------|
+| Database | `CHROMAVERDICT/database/schema.sql` | Tables `devices` and `readings`, Row Level Security, secure `ingest_reading()` function, `readings_series()` for charts, Realtime |
+| Bridge | `CHROMAVERDICT/bridge/bridge.py` | Reads the ESP32 JSON output over USB and uploads a reading every 4 s; offline queue, auto-reconnect |
+| Website | `CHROMAVERDICT/web/` | React + Vite dashboard: animated gauges with limit zones, overall status, alerts with actions, history charts (15 min – 24 h), latest readings, CSV export |
+
+**Security design**
+- The website and the bridge use only the **publishable** key. The secret key isn't used anywhere.
+- Anyone can **read** readings. Nobody can write to the tables directly.
+- New readings are accepted only through `ingest_reading()`, which checks a per-device token.
+  The database stores only the token's SHA-256 hash; the token itself lives in `bridge/.env`, which is
+  never committed.
+- Impossible values (for example humidity > 100 %) are rejected, and each device can send at most one reading per second.
+
+### One-time setup
+1. **Database:** Supabase dashboard → **SQL Editor** → New query → paste `CHROMAVERDICT/database/schema.sql` → **Run**.
+2. **Bridge settings:** copy `CHROMAVERDICT/bridge/.env.example` to `.env` and fill in the values.
+   On the development laptop this file already exists.
+3. **Python library:**
+   ```powershell
+   python -m pip install -r CHROMAVERDICT/bridge/requirements.txt
+   ```
+
+### Run it
+1. Plug in the ESP32 and **close the Arduino Serial Monitor** (only one program can use the COM port).
+2. Start the bridge:
+   ```powershell
+   python CHROMAVERDICT/bridge/bridge.py
+   ```
+   Every 4 s it prints a line like:
+   `light 431 lux* | temp 28.4 C | hum 76.7 % | NOT SUITABLE [sent #12]`
+3. Open the dashboard. It updates instantly through Supabase Realtime.
+
+Test without uploading: `python CHROMAVERDICT/bridge/bridge.py --dry-run`.
+
+### Website development
+```powershell
+cd CHROMAVERDICT/web
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production build in dist/
+```
+Settings live in `src/config.js`, and can be overridden with `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_DEVICE_ID`.
+
 ## 10. Troubleshooting
 | Problem | Fix |
 |---------|-----|

@@ -14,3 +14,11 @@ desktop.ini
 .DS_Store
 .vscode/
 .claude/
+
+# Private settings and build output
+.env
+node_modules/
+dist/
+__pycache__/
+.vercel/
+
