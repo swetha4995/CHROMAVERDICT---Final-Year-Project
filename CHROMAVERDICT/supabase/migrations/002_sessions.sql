@@ -53,22 +53,36 @@ alter table public.session_env_context enable row level security;
 alter table public.analysis_results enable row level security;
 alter table public.quality_thresholds enable row level security;
 
+drop policy if exists strip_types_read on public.strip_types;
 create policy strip_types_read on public.strip_types for select to authenticated using (true);
+drop policy if exists thresholds_read on public.quality_thresholds;
 create policy thresholds_read on public.quality_thresholds for select to authenticated using (true);
+drop policy if exists sessions_own on public.test_sessions;
 create policy sessions_own on public.test_sessions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists images_own on public.test_images;
 create policy images_own on public.test_images for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists env_own on public.session_env_context;
 create policy env_own on public.session_env_context for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists results_own on public.analysis_results;
 create policy results_own on public.analysis_results for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Evidence images are immutable once stored.
 create or replace function public.block_mutation() returns trigger language plpgsql as $$
 begin raise exception '% on % is not allowed (append-only)', tg_op, tg_table_name; end $$;
+drop trigger if exists test_images_immutable on public.test_images;
 create trigger test_images_immutable before update or delete on public.test_images for each row execute function public.block_mutation();
 
 -- Private bucket; path convention: <user_id>/<session_id>/<file>
-insert into storage.buckets (id, name, public) values ('evidence','evidence', false) on conflict (id) do update set public = false;
-create policy evidence_rw_own on storage.objects for insert to authenticated
-  with check (bucket_id = 'evidence' and (storage.foldername(name))[1] = auth.uid()::text);
-create policy evidence_read_own on storage.objects for select to authenticated
-  using (bucket_id = 'evidence' and (storage.foldername(name))[1] = auth.uid()::text);
+do $storage$
+begin
+  insert into storage.buckets (id, name, public) values ('evidence','evidence', false) on conflict (id) do update set public = false;
+  drop policy if exists evidence_rw_own on storage.objects;
+    create policy evidence_rw_own on storage.objects for insert to authenticated
+    with check (bucket_id = 'evidence' and (storage.foldername(name))[1] = auth.uid()::text);
+  drop policy if exists evidence_read_own on storage.objects;
+    create policy evidence_read_own on storage.objects for select to authenticated
+    using (bucket_id = 'evidence' and (storage.foldername(name))[1] = auth.uid()::text);
+exception when others then
+  raise warning 'evidence bucket/policies not created (%): create bucket "evidence" (private) in Storage', sqlerrm;
+end $storage$;
 -- No update/delete policies on storage.objects: evidence files cannot be overwritten or removed by users.

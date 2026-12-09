@@ -190,9 +190,10 @@ class Uploader:
 def summarise(p: dict) -> str:
     light, temp, hum = p.get("light", {}), p.get("temperature", {}), p.get("humidity", {})
     overall = p.get("overall", "?")
-    sim = "*" if light.get("source") == "SIM" else " "
-    return (f"light {fmt(light.get('value'), 0)} lux{sim} | temp {fmt(temp.get('value'))} C | "
-            f"hum {fmt(hum.get('value'))} % | {COLORS.get(overall, '')}{overall}{RESET}")
+    mark = lambda ch: {"SIM": "*", "HOLD": "^"}.get(ch.get("source"), " ")
+    return (f"light {fmt(light.get('value'), 0)} lux{mark(light)} | temp {fmt(temp.get('value'))} C{mark(temp)} | "
+            f"hum {fmt(hum.get('value'))} %{mark(hum)} | {COLORS.get(overall, '')}{overall}{RESET}"
+            f"   (* simulated, ^ held)")
 
 
 def run(settings: Settings) -> None:

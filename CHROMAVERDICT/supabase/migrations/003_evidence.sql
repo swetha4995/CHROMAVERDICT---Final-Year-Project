@@ -48,18 +48,27 @@ alter table public.report_signatures enable row level security;
 alter table public.evidence_audit enable row level security;
 alter table public.report_shares enable row level security;
 
+drop policy if exists loc_own on public.locations;
 create policy loc_own on public.locations for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists ev_own on public.session_evidence;
 create policy ev_own on public.session_evidence for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists sig_read on public.report_signatures;
 create policy sig_read on public.report_signatures for select to authenticated using (
   user_id = auth.uid() or exists (select 1 from public.report_shares s where s.session_id = report_signatures.session_id and s.shared_with = auth.uid() and s.expires_at > now()));
+drop policy if exists sig_insert on public.report_signatures;
 create policy sig_insert on public.report_signatures for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists audit_read on public.evidence_audit;
 create policy audit_read on public.evidence_audit for select to authenticated using (user_id = auth.uid());
+drop policy if exists audit_insert on public.evidence_audit;
 create policy audit_insert on public.evidence_audit for insert to authenticated with check (
   user_id = auth.uid() and exists (select 1 from public.test_sessions t where t.id = session_id and t.user_id = auth.uid()));
+drop policy if exists share_own on public.report_shares;
 create policy share_own on public.report_shares for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and expires_at <= now() + interval '30 days');
 
 -- Append-only: block UPDATE/DELETE for everyone (including owners) on audit + signatures.
+drop trigger if exists audit_append_only on public.evidence_audit;
 create trigger audit_append_only before update or delete on public.evidence_audit for each row execute function public.block_mutation();
+drop trigger if exists sig_no_delete on public.report_signatures;
 create trigger sig_no_delete before delete on public.report_signatures for each row execute function public.block_mutation();
 revoke update, delete on public.evidence_audit from anon, authenticated;
 
