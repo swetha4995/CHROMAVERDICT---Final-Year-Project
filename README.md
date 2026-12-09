@@ -272,6 +272,17 @@ npm run build      # production build in dist/
 Settings live in `src/config.js`, and can be overridden with `VITE_SUPABASE_URL`,
 `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_DEVICE_ID`.
 
+## 9b. Mobile app, analysis pipeline and sample data
+
+| Part | Folder | What it does |
+|------|--------|--------------|
+| Mobile app | `CHROMAVERDICT/mobile/` | Expo (React Native) app: sign in, live readings, new test session, camera capture, analysis, signed evidence report, history |
+| Analysis pipeline | `CHROMAVERDICT/pipeline/` | FastAPI + OpenCV: strip detection, 5 image-quality checks, colour features, CIEDE2000 match to the pH chart, signed PDF report |
+| Database migrations | `CHROMAVERDICT/supabase/` | `setup_all.sql` = schema + test sessions + evidence/verification in one file; `verify-report` edge function |
+| Sample data | `CHROMAVERDICT/docs/CHROMAVERDICT_Sample_Data.xlsx` | Readings with statuses/alerts, strip tests with results, summary and charts |
+
+Setup steps: [CHROMAVERDICT/docs/MOBILE_APP_SETUP.md](CHROMAVERDICT/docs/MOBILE_APP_SETUP.md).
+
 ## 10. Troubleshooting
 | Problem | Fix |
 |---------|-----|

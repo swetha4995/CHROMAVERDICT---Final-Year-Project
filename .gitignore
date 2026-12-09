@@ -22,3 +22,12 @@ dist/
 __pycache__/
 .vercel/
 
+
+# Private keys, local archives and generated native/Expo folders
+*.pem
+*.keystore
+*.zip
+chromaverdict-project/
+CHROMAVERDICT/mobile/android/
+CHROMAVERDICT/mobile/ios/
+.expo/

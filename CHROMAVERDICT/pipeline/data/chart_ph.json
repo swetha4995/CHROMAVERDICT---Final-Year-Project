@@ -1,0 +1,149 @@
+{
+  "strip_type": "ph",
+  "chart_id": "printed-chart",
+  "version": "1",
+  "test_fixture": true,
+  "max_accept_delta_e": 15.0,
+  "steps": [
+    {
+      "label": "pH 1",
+      "value": 1,
+      "lab": [
+        50.859,
+        73.624,
+        51.384
+      ],
+      "source_hex": "#EE1C25"
+    },
+    {
+      "label": "pH 2",
+      "value": 2,
+      "lab": [
+        60.526,
+        50.354,
+        60.274
+      ],
+      "source_hex": "#F26724"
+    },
+    {
+      "label": "pH 3",
+      "value": 3,
+      "lab": [
+        82.049,
+        3.921,
+        81.677
+      ],
+      "source_hex": "#F8C611"
+    },
+    {
+      "label": "pH 4",
+      "value": 4,
+      "lab": [
+        91.715,
+        -16.762,
+        87.327
+      ],
+      "source_hex": "#F5ED1C"
+    },
+    {
+      "label": "pH 5",
+      "value": 5,
+      "lab": [
+        79.983,
+        -30.036,
+        70.125
+      ],
+      "source_hex": "#B5D333"
+    },
+    {
+      "label": "pH 6",
+      "value": 6,
+      "lab": [
+        72.439,
+        -40.83,
+        56.662
+      ],
+      "source_hex": "#84C341"
+    },
+    {
+      "label": "pH 7",
+      "value": 7,
+      "lab": [
+        66.767,
+        -52.721,
+        46.773
+      ],
+      "source_hex": "#4DB848"
+    },
+    {
+      "label": "pH 8",
+      "value": 8,
+      "lab": [
+        61.295,
+        -52.443,
+        38.786
+      ],
+      "source_hex": "#33A94B"
+    },
+    {
+      "label": "pH 9",
+      "value": 9,
+      "lab": [
+        64.996,
+        -53.555,
+        27.024
+      ],
+      "source_hex": "#22B46B"
+    },
+    {
+      "label": "pH 10",
+      "value": 10,
+      "lab": [
+        67.813,
+        -37.921,
+        -9.972
+      ],
+      "source_hex": "#0AB8B6"
+    },
+    {
+      "label": "pH 11",
+      "value": 11,
+      "lab": [
+        57.707,
+        -3.82,
+        -38.205
+      ],
+      "source_hex": "#4690CD"
+    },
+    {
+      "label": "pH 12",
+      "value": 12,
+      "lab": [
+        37.311,
+        16.957,
+        -46.875
+      ],
+      "source_hex": "#3853A4"
+    },
+    {
+      "label": "pH 13",
+      "value": 13,
+      "lab": [
+        39.013,
+        24.896,
+        -42.82
+      ],
+      "source_hex": "#5A51A2"
+    },
+    {
+      "label": "pH 14",
+      "value": 14,
+      "lab": [
+        36.636,
+        33.077,
+        -43.579
+      ],
+      "source_hex": "#63459D"
+    }
+  ]
+}
