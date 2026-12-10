@@ -196,11 +196,30 @@ def summarise(p: dict) -> str:
             f"   (* simulated, ^ held)")
 
 
+_active: dict = {}
+
+
+def stop(*_):
+    """Ctrl+C: put the ESP32 back in table mode so the Arduino Serial Monitor shows the normal table."""
+    print()
+    ser = _active.get("ser")
+    try:
+        if ser and ser.is_open:
+            ser.write(b"t\n")
+            ser.flush()
+            ser.close()
+    except Exception:
+        pass
+    log("Bridge stopped. ESP32 switched back to table output.")
+    sys.exit(0)
+
+
 def run(settings: Settings) -> None:
     uploader = Uploader(settings)
     log(f"CHROMAVERDICT bridge -> {settings.url or '(dry run)'} as '{settings.device_id}', "
         f"upload every {settings.every:.0f}s{' [DRY RUN]' if settings.dry_run else ''}")
     ser = open_serial(settings)
+    _active["ser"] = ser
     last_upload = 0.0
     last_json = time.time()
 
@@ -214,6 +233,7 @@ def run(settings: Settings) -> None:
             except Exception:
                 pass
             ser = open_serial(settings)
+            _active["ser"] = ser
             last_json = time.time()
             continue
 
@@ -246,7 +266,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="read the ESP32 but do not upload")
     args = parser.parse_args()
     settings = Settings(load_env(HERE / ".env"), args)
-    signal.signal(signal.SIGINT, lambda *_: (print(), log("Bridge stopped."), sys.exit(0)))
+    signal.signal(signal.SIGINT, stop)
     run(settings)
 
 

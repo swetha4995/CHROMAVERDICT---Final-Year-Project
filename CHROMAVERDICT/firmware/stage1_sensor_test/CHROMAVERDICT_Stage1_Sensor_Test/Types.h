@@ -76,10 +76,10 @@ inline const char* overallText(Overall o) {
 }
 inline const char* overallMeaning(Overall o) {
   switch (o) {
-    case Overall::Optimal: return "All conditions within limits - ready to read the test strip";
-    case Overall::Demo:    return "Within limits, but some values are simulated/held - demo only";
-    case Overall::Caution: return "A value is close to its limit - result may be less reliable";
-    default:               return "One or more limits exceeded - fix alerts before testing";
+    case Overall::Optimal: return "All within limits - ready to read the test strip";
+    case Overall::Demo:    return "Within limits; some values simulated or held";
+    case Overall::Caution: return "A value is near its limit - may be less reliable";
+    default:               return "Limit exceeded - fix the alerts before testing";
   }
 }
 

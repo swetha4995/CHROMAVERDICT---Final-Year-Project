@@ -72,18 +72,18 @@ const SensorLimit DEFAULT_LIMITS[SENSOR_COUNT] = {
   { "Light", "lux", 300.0f, 1500.0f, 100.0f,
     "LOW BRIGHTNESS - test area is too dark",
     "HIGH BRIGHTNESS - glare / over-exposure risk",
-    "Switch on the enclosure LEDs or move to a brighter place",
-    "Close the enclosure, avoid direct sunlight or strong lamps" },
+    "Turn on the LEDs or move somewhere brighter",
+    "Close the enclosure; avoid sunlight and strong lamps" },
   { "Temperature", "C", 18.0f, 32.0f, 2.0f,
     "ROOM TEMPERATURE TOO LOW",
     "ROOM TEMPERATURE TOO HIGH",
-    "Warm the room or wait until it reaches room temperature",
-    "Move away from heat sources, use a fan/AC and let it cool" },
+    "Warm the room or wait for room temperature",
+    "Move away from heat; use a fan or AC to cool" },
   { "Humidity", "%RH", 30.0f, 70.0f, 5.0f,
     "HUMIDITY TOO LOW - air is too dry",
     "HUMIDITY TOO HIGH - test strips may absorb moisture",
-    "Avoid AC/heater air flow; strip pads may dry too fast",
-    "Ventilate the room, keep strips sealed, test in a drier place" },
+    "Avoid AC/heater airflow; strip pads dry too fast",
+    "Ventilate, keep strips sealed, use a drier room" },
 };
 SensorLimit limits[SENSOR_COUNT] = {DEFAULT_LIMITS[0], DEFAULT_LIMITS[1], DEFAULT_LIMITS[2]};
 
@@ -176,7 +176,7 @@ class LightSensor {
         ready_ = true;
         addr_  = a;
         fails_ = 0;
-        Serial.printf("[OK]   BH1750 detected at 0x%02X\n", a);
+        Serial.printf("[OK]   BH1750 detected at 0x%02X\r\n", a);
         return true;
       }
     }
@@ -312,13 +312,13 @@ void reportTransitions(const Measurement m[SENSOR_COUNT], const Evaluation& e) {
     if (isAlert(now)) {
       alertEvents++;
       if (now == Level::NoData)
-        Serial.printf("\n>>> [ALERT RAISED]  %s: %s\n", L.name, alertMessage(i, now));
+        Serial.printf("\r\n>>> [ALERT RAISED]  %s: %s\r\n", L.name, alertMessage(i, now));
       else
-        Serial.printf("\n>>> [ALERT RAISED]  %s (%.1f %s)\n", alertMessage(i, now), m[i].value, L.unit);
+        Serial.printf("\r\n>>> [ALERT RAISED]  %s (%.1f %s)\r\n", alertMessage(i, now), m[i].value, L.unit);
     } else if (isWarning(now)) {
-      Serial.printf("\n>>> [WARNING]       %s %s (%.1f %s)\n", L.name, alertMessage(i, now), m[i].value, L.unit);
+      Serial.printf("\r\n>>> [WARNING]       %s %s (%.1f %s)\r\n", L.name, alertMessage(i, now), m[i].value, L.unit);
     } else if (isAlert(before) || isWarning(before)) {
-      Serial.printf("\n>>> [CLEARED]       %s back within limits (%.1f %s)\n", L.name, m[i].value, L.unit);
+      Serial.printf("\r\n>>> [CLEARED]       %s back within limits (%.1f %s)\r\n", L.name, m[i].value, L.unit);
     }
   }
 }
@@ -326,73 +326,77 @@ void reportTransitions(const Measurement m[SENSOR_COUNT], const Evaluation& e) {
 // ---------------------------------------------------------------------------
 // Output
 // ---------------------------------------------------------------------------
+constexpr int TABLE_WIDTH = 58;   // fits the Arduino IDE Serial Monitor without wrapping
+
 void printDivider(char c) {
-  for (int i = 0; i < 74; i++) Serial.print(c);
-  Serial.println();
+  for (int i = 0; i < TABLE_WIDTH; i++) Serial.print(c);
+  Serial.print("\r\n");
 }
 
 void printTable(const Measurement m[SENSOR_COUNT], const Evaluation& e) {
-  Serial.println();
+  Serial.print("\r\n");
   printDivider('=');
-  Serial.printf(" CHROMAVERDICT - MEASUREMENT #%lu        uptime %lus\n",
+  Serial.printf(" CHROMAVERDICT  |  reading #%lu  |  uptime %lu s\r\n",
                 (unsigned long)sampleCount, (unsigned long)(millis() / 1000));
   printDivider('=');
-  Serial.println(F(" SENSOR        VALUE            MIN      MAX       STATUS"));
+  Serial.print(" SENSOR         VALUE         MIN      MAX   STATUS\r\n");
   printDivider('-');
   bool anySim = false, anyHeld = false;
   for (uint8_t i = 0; i < SENSOR_COUNT; i++) {
     const SensorLimit& L = limits[i];
-    // Marker after the value: '*' = simulation mode, '^' = last value held
+    // Marker after the unit: '*' = simulation mode, '^' = last value held
     const char mark = m[i].source == Source::Simulated ? '*'
                     : m[i].source == Source::Held      ? '^' : ' ';
     anySim  |= mark == '*';
     anyHeld |= mark == '^';
-    char value[24];
-    if (m[i].valid()) snprintf(value, sizeof(value), "%8.1f %-4s%c", m[i].value, L.unit, mark);
-    else              snprintf(value, sizeof(value), "%8s %-4s ", "---", L.unit);
-    Serial.printf(" %-12s %s   %7.1f  %7.1f    %s\n",
-                  L.name, value, L.min, L.max, levelText(e.level[i]));
+    if (m[i].valid())
+      Serial.printf(" %-11s %8.1f %-4s%c %7.1f  %7.1f   %s\r\n",
+                    L.name, m[i].value, L.unit, mark, L.min, L.max, levelText(e.level[i]));
+    else
+      Serial.printf(" %-11s %8s %-4s  %7.1f  %7.1f   %s\r\n",
+                    L.name, "---", L.unit, L.min, L.max, levelText(e.level[i]));
   }
-  if (anySim)  Serial.println(F(" * = simulation mode"));
-  if (anyHeld) Serial.println(F(" ^ = last value held (brief sensor dropout)"));
+  if (anySim)  Serial.print(" * simulation mode\r\n");
+  if (anyHeld) Serial.print(" ^ last value held (brief sensor dropout)\r\n");
   printDivider('-');
 
   // ---- Alerts ----
-  Serial.printf(" ALERTS (%u):\n", e.alerts);
-  if (!e.alerts) Serial.println(F("   none"));
+  Serial.printf(" ALERTS (%u)\r\n", e.alerts);
+  if (!e.alerts) Serial.print("   none\r\n");
   for (uint8_t i = 0; i < SENSOR_COUNT; i++) {
     if (!isAlert(e.level[i])) continue;
     const SensorLimit& L = limits[i];
     if (e.level[i] == Level::NoData) {
-      Serial.printf("   [!] %s: %s\n", L.name, alertMessage(i, e.level[i]));
+      Serial.printf("   [!] %s: %s\r\n", L.name, alertMessage(i, e.level[i]));
     } else {
       const bool low = e.level[i] == Level::AlertLow;
-      Serial.printf("   [!] %s\n       %.1f %s is %s the %s limit of %.1f %s\n",
+      Serial.printf("   [!] %s\r\n       %.1f %s is %s the %s (%.1f %s)\r\n",
                     alertMessage(i, e.level[i]), m[i].value, L.unit,
                     low ? "below" : "above", low ? "minimum" : "maximum",
                     low ? L.min : L.max, L.unit);
     }
-    Serial.printf("       Action: %s\n", actionFor(i, e.level[i]));
+    Serial.printf("       -> %s\r\n", actionFor(i, e.level[i]));
   }
 
   // ---- Warnings ----
-  Serial.printf(" WARNINGS (%u):\n", e.warnings);
-  if (!e.warnings) Serial.println(F("   none"));
+  Serial.printf(" WARNINGS (%u)\r\n", e.warnings);
+  if (!e.warnings) Serial.print("   none\r\n");
   for (uint8_t i = 0; i < SENSOR_COUNT; i++) {
     if (!isWarning(e.level[i])) continue;
     const SensorLimit& L = limits[i];
     const bool low = e.level[i] == Level::WarnLow;
-    Serial.printf("   [~] %s %s: %.1f %s (limit %.1f %s)\n", L.name, alertMessage(i, e.level[i]),
+    Serial.printf("   [~] %s %s\r\n       %.1f %s (limit %.1f %s)\r\n", L.name, alertMessage(i, e.level[i]),
                   m[i].value, L.unit, low ? L.min : L.max, L.unit);
-    Serial.printf("       Tip: %s\n", actionFor(i, e.level[i]));
+    Serial.printf("       -> %s\r\n", actionFor(i, e.level[i]));
   }
 
   // ---- Overall ----
   printDivider('-');
-  Serial.printf(" OVERALL STATUS : %s\n", overallText(e.overall));
-  Serial.printf("                  %s\n", overallMeaning(e.overall));
-  Serial.printf(" Summary        : %u alert(s), %u warning(s) | data: %u real, %u held, %u simulated, %u missing\n",
-                e.alerts, e.warnings, e.real, e.held, e.simulated, e.missing);
+  Serial.printf(" OVERALL STATUS : %s\r\n", overallText(e.overall));
+  Serial.printf("   %s\r\n", overallMeaning(e.overall));
+  Serial.printf(" Alerts %u | Warnings %u\r\n", e.alerts, e.warnings);
+  Serial.printf(" Data   %u real | %u held | %u simulated | %u missing\r\n",
+                e.real, e.held, e.simulated, e.missing);
   printDivider('=');
 }
 
@@ -405,7 +409,7 @@ void printCsv(const Measurement m[SENSOR_COUNT], const Evaluation& e) {
   Serial.printf("%lu,%lu", (unsigned long)sampleCount, (unsigned long)(millis() / 1000));
   for (uint8_t i = 0; i < SENSOR_COUNT; i++)
     Serial.printf(",%.1f,%s,%s", m[i].value, sourceTag(m[i].source), levelText(e.level[i]));
-  Serial.printf(",%u,%u,%s\n", e.alerts, e.warnings, overallText(e.overall));
+  Serial.printf(",%u,%u,%s\r\n", e.alerts, e.warnings, overallText(e.overall));
 }
 
 void printJson(const Measurement m[SENSOR_COUNT], const Evaluation& e) {
@@ -430,34 +434,38 @@ void printJson(const Measurement m[SENSOR_COUNT], const Evaluation& e) {
 }
 
 void printLimits() {
-  Serial.println(F("\n---------------------- CURRENT LIMITS ----------------------"));
+  Serial.print("\r\n");
+  Serial.println(F("--------------------- CURRENT LIMITS ---------------------"));
   Serial.println(F(" SENSOR        MIN       MAX      WARN BAND   UNIT"));
   for (uint8_t i = 0; i < SENSOR_COUNT; i++) {
-    Serial.printf(" %-12s %7.1f   %7.1f    %7.1f    %s\n", limits[i].name, limits[i].min,
+    Serial.printf(" %-12s %7.1f   %7.1f    %7.1f    %s\r\n", limits[i].name, limits[i].min,
                   limits[i].max, limits[i].warnBand, limits[i].unit);
   }
   Serial.println(F(" Change:  set <light|temp|hum> <min|max|band> <value>"));
-  Serial.println(F("------------------------------------------------------------"));
+  Serial.println(F("----------------------------------------------------------"));
 }
 
 void printStatus() {
-  Serial.println(F("\n----------- SENSOR STATUS -----------"));
+  Serial.print("\r\n");
+  Serial.println(F("----------- SENSOR STATUS -----------"));
   if (Config::LIGHT_SIMULATION_ONLY) Serial.println(F(" BH1750 : SIMULATION MODE (light values are simulated)"));
-  else if (light.ready()) Serial.printf(" BH1750 : OK at 0x%02X\n", light.address());
+  else if (light.ready()) Serial.printf(" BH1750 : OK at 0x%02X\r\n", light.address());
   else               Serial.println(F(" BH1750 : NOT DETECTED (retrying every 10 s)"));
-  Serial.printf(" DHT11  : %s (consecutive fails: %u)\n",
+  Serial.printf(" DHT11  : %s (consecutive fails: %u)\r\n",
                 climate.healthy() ? "OK" : "NOT RESPONDING", climate.fails());
-  Serial.printf(" Simulation fallback : %s\n", Config::SIMULATION_FALLBACK ? "ON" : "OFF");
-  Serial.printf(" Alert events so far : %lu\n", (unsigned long)alertEvents);
-  Serial.printf(" Uptime : %lus   Free heap : %u bytes\n",
+  Serial.printf(" Simulation fallback : %s\r\n", Config::SIMULATION_FALLBACK ? "ON" : "OFF");
+  Serial.printf(" Alert events so far : %lu\r\n", (unsigned long)alertEvents);
+  Serial.printf(" Uptime : %lus   Free heap : %u bytes\r\n",
                 (unsigned long)(millis() / 1000), (unsigned)ESP.getFreeHeap());
   Serial.println(F("-------------------------------------"));
 }
 
 void printHelp() {
-  Serial.println(F("\nCommands: t=table  c=CSV  j=JSON  l=limits  s=status  r=rescan  h=help"));
-  Serial.println(F("          set <light|temp|hum> <min|max|band> <value>   (e.g. set temp max 30)"));
-  Serial.println(F("          reset = restore default limits"));
+  Serial.print("\r\n");
+  Serial.println(F("Commands: t=table c=CSV j=JSON l=limits s=status"));
+  Serial.println(F("          r=rescan h=help reset=default limits"));
+  Serial.println(F("          set <light|temp|hum> <min|max|band> <value>"));
+  Serial.println(F("          example: set temp max 30"));
 }
 
 // ---------------------------------------------------------------------------
@@ -488,7 +496,7 @@ void applySetCommand(const String& line) {
     return;
   }
   limits[idx] = candidate;
-  Serial.printf("[OK] %s %s set to %.1f %s\n", limits[idx].name, field, value, limits[idx].unit);
+  Serial.printf("[OK] %s %s set to %.1f %s\r\n", limits[idx].name, field, value, limits[idx].unit);
   printLimits();
 }
 
@@ -594,15 +602,16 @@ void setup() {
   pinMode(Config::STATUS_LED_PIN, OUTPUT);
   digitalWrite(Config::STATUS_LED_PIN, LOW);
 
-  Serial.println(F("\n##########################################################"));
-  Serial.println(F("#   CHROMAVERDICT - Stage 1 Environmental Monitor (v3)    #"));
-  Serial.println(F("#   ESP32 + BH1750 (light) + DHT11 (temp/humidity)        #"));
-  Serial.println(F("#   Thresholds, alerts and overall test-condition status  #"));
+  Serial.print("\r\n");
+  Serial.println(F("##########################################################"));
+  Serial.println(F("#  CHROMAVERDICT - Stage 1 Environmental Monitor (v3)    #"));
+  Serial.println(F("#  ESP32 + BH1750 (light) + DHT11 (temp/humidity)        #"));
+  Serial.println(F("#  Limits, alerts and overall test-condition status      #"));
   Serial.println(F("##########################################################"));
 
   if (Config::LIGHT_SIMULATION_ONLY) {
-    Serial.println(F("[INFO] Light sensor in SIMULATION MODE - light values are simulated [SIM]"));
-    Serial.println(F("       (set LIGHT_SIMULATION_ONLY = false to use the real BH1750)"));
+    Serial.println(F("[INFO] Light: simulation mode (values marked *)"));
+    Serial.println(F("       Real BH1750: LIGHT_SIMULATION_ONLY = false"));
   } else {
     Wire.begin(Config::I2C_SDA_PIN, Config::I2C_SCL_PIN);
     Wire.setTimeOut(50);
@@ -614,7 +623,7 @@ void setup() {
                    : F("[WARN] BH1750 not detected"));
   }
   climate.begin();
-  Serial.printf("[INFO] DHT11 on GPIO %d\n", Config::DHT_PIN);
+  Serial.printf("[INFO] DHT11 on GPIO %d\r\n", Config::DHT_PIN);
 
   printLimits();
   printHelp();

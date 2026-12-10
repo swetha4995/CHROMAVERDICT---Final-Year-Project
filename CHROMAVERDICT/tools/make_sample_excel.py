@@ -22,7 +22,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.chart import LineChart, Reference
-from openpyxl.formatting.rule import CellIsRule
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
@@ -161,10 +161,12 @@ def title(ws, text, sub):
 
 
 def status_colours(ws, rng_ref):
+    """Colour status cells by their first word. Uses formula rules (valid in every Excel version)."""
+    first = rng_ref.split(":")[0]  # top-left cell, e.g. G5 (relative reference)
     for word, colour in (("NOT SUITABLE", FILL["NOT SUITABLE"]), ("ALERT", FILL["ALERT"]), ("CAUTION", FILL["CAUTION"]),
                          ("WARN", FILL["WARN"]), ("OPTIMAL", FILL["OPTIMAL"]), ("OK", FILL["OK"])):
-        ws.conditional_formatting.add(rng_ref, CellIsRule(operator="beginsWith", formula=[f'"{word}"'],
-                                                          fill=PatternFill("solid", fgColor=colour)))
+        ws.conditional_formatting.add(rng_ref, FormulaRule(formula=[f'LEFT({first},{len(word)})="{word}"'],
+                                                           fill=PatternFill("solid", fgColor=colour), stopIfTrue=True))
 
 
 # ----------------------------------------------------------------- sheet 1: sensor readings
@@ -281,8 +283,8 @@ def make_tests(wb, readings):
             c.border = BOX
         row[1].number_format = "yyyy-mm-dd hh:mm:ss"
     status_colours(ws, f"Y5:Y{last}")
-    ws.conditional_formatting.add(f"U5:U{last}", CellIsRule(operator="beginsWith", formula=['"FAIL"'],
-                                                            fill=PatternFill("solid", fgColor=FILL["ALERT"])))
+    ws.conditional_formatting.add(f"U5:U{last}", FormulaRule(formula=['LEFT(U5,4)="FAIL"'],
+                                                             fill=PatternFill("solid", fgColor=FILL["ALERT"])))
     ws.auto_filter.ref = f"A4:AC{last}"
     return last
 
@@ -335,15 +337,15 @@ def make_summary(wb, n_readings_last, tests_last):
         ("Tests performed", f"=COUNTA({S}!A5:A{tests_last})", None, None),
         ("Passed image quality", f'=COUNTIF({S}!U5:U{tests_last},"PASS")', None, None),
         ("Correct pH (vs reference)", f'=COUNTIF({S}!AB5:AB{tests_last},"Yes")', None, None),
-        ("Accuracy on analysed tests", f'=IFERROR(B{{c}}/B{{p}},0)', None, None),
+        ("Accuracy on analysed tests", "=IFERROR(B{correct}/B{passed},0)", None, None),
         ("Average ΔE to matched step", f"=ROUND(AVERAGE({S}!N5:N{tests_last}),2)", None, None),
         ("Reliable readings", f'=COUNTIF({S}!AC5:AC{tests_last},"*reliable*")', None, None),
     ]
     r0 = 4
     for i, (a, b, c, d) in enumerate(rows):
         r = r0 + i
-        if isinstance(b, str) and "{c}" in b:
-            b = b.replace("{c}", str(r - 2)).replace("{p}", str(r - 3))
+        if isinstance(b, str) and "{correct}" in b:   # correct pH / tests that passed image quality
+            b = b.replace("{correct}", str(r - 1)).replace("{passed}", str(r - 2))
         for j, v in enumerate((a, b, c, d), 1):
             if v is not None:
                 ws.cell(row=r, column=j, value=v)
