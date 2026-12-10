@@ -170,46 +170,72 @@ def status_colours(ws, rng_ref):
 
 
 # ----------------------------------------------------------------- sheet 1: sensor readings
+# Ten measurement sessions, each a different real-world situation. Every session starts close to
+# normal room conditions and drifts towards its situation, so the data looks like a real room changing.
+#   name, start time, target light, target temp, target humidity, how fast it drifts (0-1 of the session)
+PER_SESSION = 40           # readings per situation (one every 4 s)
+SITUATIONS = [
+    ("Ideal lab conditions",                datetime(2026, 12, 1, 10, 0), 820,  24.5, 50, 0.0),
+    ("Lights off / dark room",              datetime(2026, 12, 2, 19, 30), 95,  25.0, 52, 0.35),
+    ("Dim evening light",                   datetime(2026, 12, 3, 17, 45), 345, 25.5, 55, 0.5),
+    ("Direct sunlight on the bench",        datetime(2026, 12, 4, 13, 10), 3200, 29.0, 47, 0.35),
+    ("Cold winter morning",                 datetime(2026, 12, 5, 6, 20),  560, 14.5, 58, 0.4),
+    ("Hot afternoon, no AC",                datetime(2026, 12, 6, 15, 0),  900, 36.5, 44, 0.4),
+    ("Room warming up (near the limit)",    datetime(2026, 12, 7, 12, 30), 780, 31.2, 52, 0.7),
+    ("Monsoon / humid day",                 datetime(2026, 12, 8, 11, 0),  610, 27.5, 84, 0.4),
+    ("Dry air from the AC",                 datetime(2026, 12, 9, 14, 15), 700, 21.0, 22, 0.4),
+    ("Hot, humid and bright (several faults)", datetime(2026, 12, 10, 13, 40), 2100, 35.0, 78, 0.4),
+]
+NORMAL = (760.0, 25.0, 52.0)   # where each session starts
+
+
+def situation_values(target, k, n, speed, light_noise):
+    """Smooth drift from normal room conditions to the situation's target, plus sensor noise."""
+    p = k / (n - 1)
+    w = 1.0 if speed == 0 else min(1.0, (p / speed) ** 1.6)       # 0 -> 1 over the first part of the session
+    vals = [a + (b - a) * w for a, b in zip(NORMAL if speed else target, target)]
+    light = vals[0] * (1 + 0.04 * math.sin(k / 3)) + rng.gauss(0, light_noise)
+    temp = vals[1] + 0.15 * math.sin(k / 6) + rng.gauss(0, 0.08)
+    hum = vals[2] + 0.6 * math.sin(k / 5) + rng.gauss(0, 0.4)
+    return round(max(light, 0), 1), round(temp, 1), round(min(max(hum, 0), 100), 1)
+
+
 def make_readings(wb):
     ws = wb.active
     ws.title = "Sensor Readings"
     title(ws, "CHROMAVERDICT - Sensor Readings (sample data)",
-          "ESP32 + DHT11 + BH1750 | one reading every 4 s | limits: see 'Limits' sheet")
+          f"ESP32 + DHT11 + BH1750 | {len(SITUATIONS)} situations x {PER_SESSION} readings, one every 4 s | "
+          "limits: see 'Limits' sheet")
     cols = ["Sample #", "Timestamp", "Uptime (s)", "Light (lux)", "Temperature (°C)", "Humidity (%RH)",
-            "Light status", "Temp status", "Humidity status", "Overall status", "Alerts", "Recommended action"]
-    header(ws, 4, cols, [9, 20, 10, 11, 14, 14, 13, 13, 15, 15, 48, 58])
-    start = datetime(2026, 12, 9, 10, 0, 0)
+            "Light status", "Temp status", "Humidity status", "Overall status", "Alerts", "Recommended action",
+            "Situation"]
+    header(ws, 4, cols, [9, 20, 10, 11, 14, 14, 13, 13, 15, 15, 60, 62, 34])
     rows = []
-    n = 150
-    for i in range(n):
-        t = start + timedelta(seconds=4 * i)
-        p = i / (n - 1)
-        # morning drift: room warms and gets more humid; light dips (cloud) then the LEDs are switched on
-        light = 440 + 60 * math.sin(i / 9) + rng.gauss(0, 8)
-        if 40 <= i < 62:
-            light -= 175 * math.sin((i - 40) / 21 * math.pi)
-        if i >= 110:
-            light = 820 + 25 * math.sin(i / 5) + rng.gauss(0, 10)
-        temp = 26.2 + 3.4 * p + 0.25 * math.sin(i / 7) + rng.gauss(0, 0.08)
-        hum = 54 + 19 * math.sin(p * math.pi * 0.85) + rng.gauss(0, 0.5)
-        if i >= 120:
-            hum -= (i - 120) * 0.45
-        light, temp, hum = round(max(light, 0), 1), round(temp, 1), round(min(max(hum, 0), 100), 1)
-        st = [classify("light", light), classify("temp", temp), classify("hum", hum)]
-        alerts, actions = [], []
-        for key, s, v in zip(("light", "temp", "hum"), st, (light, temp, hum)):
-            L = LIMITS[key]
-            if s == "ALERT-LOW":
-                alerts.append(f"{L['low']} ({v} {L['unit']})"); actions.append(L["low_act"])
-            elif s == "ALERT-HIGH":
-                alerts.append(f"{L['high']} ({v} {L['unit']})"); actions.append(L["high_act"])
-            elif s.startswith("WARN"):
-                lim = "MINIMUM" if s.endswith("LOW") else "MAXIMUM"
-                alerts.append(f"{L['name']} approaching {lim} limit ({v} {L['unit']})")
-        row = [i + 1, t, 4 * i + 6, light, temp, hum, *st, overall(st),
-               " | ".join(alerts) or "None", " | ".join(actions) or "Conditions are right for reading the strip"]
-        ws.append(row)
-        rows.append({"t": t, "light": light, "temp": temp, "hum": hum, "overall": row[9]})
+    sample = 0
+    for name, t0, *target, speed in SITUATIONS:
+        for k in range(PER_SESSION):
+            sample += 1
+            t = t0 + timedelta(seconds=4 * k)
+            light, temp, hum = situation_values(target, k, PER_SESSION, speed,
+                                                light_noise=max(6.0, target[0] * 0.015))
+            st = [classify("light", light), classify("temp", temp), classify("hum", hum)]
+            alerts, actions = [], []
+            for key, s_, v in zip(("light", "temp", "hum"), st, (light, temp, hum)):
+                L = LIMITS[key]
+                if s_ == "ALERT-LOW":
+                    alerts.append(f"{L['low']} ({v} {L['unit']})"); actions.append(L["low_act"])
+                elif s_ == "ALERT-HIGH":
+                    alerts.append(f"{L['high']} ({v} {L['unit']})"); actions.append(L["high_act"])
+                elif s_.startswith("WARN"):
+                    lim = "MINIMUM" if s_.endswith("LOW") else "MAXIMUM"
+                    alerts.append(f"{L['name']} approaching {lim} limit ({v} {L['unit']})")
+            row = [sample, t, 4 * k + 6, light, temp, hum, *st, overall(st),
+                   " | ".join(alerts) or "None",
+                   " | ".join(actions) or ("Conditions are right for reading the strip" if overall(st) == "OPTIMAL"
+                                           else "Usable, but correct the warning for best accuracy"),
+                   name]
+            ws.append(row)
+            rows.append({"t": t, "light": light, "temp": temp, "hum": hum, "overall": row[9], "situation": name})
     last = ws.max_row
     for r in ws.iter_rows(min_row=5, max_row=last):
         for c in r:
@@ -217,17 +243,21 @@ def make_readings(wb):
         r[1].number_format = "yyyy-mm-dd hh:mm:ss"
         r[3].number_format = r[4].number_format = r[5].number_format = "0.0"
     status_colours(ws, f"G5:J{last}")
-    ws.auto_filter.ref = f"A4:L{last}"
+    ws.auto_filter.ref = f"A4:M{last}"
+    ws.freeze_panes = "C5"
     return rows
 
 
 # ----------------------------------------------------------------- sheet 2: strip tests
-TESTS = [  # (item, true pH, minute of capture, image quality issue)
-    ("Lemon juice", 2, 1.0, None), ("White vinegar", 3, 1.6, None), ("Orange juice", 4, 2.2, None),
-    ("Black coffee", 5, 2.9, None), ("Milk", 6, 3.5, None), ("Tap water", 7, 4.1, None),
-    ("Distilled water", 7, 4.6, "glare"), ("Distilled water (recapture)", 7, 5.0, None),
-    ("Sea water", 8, 5.6, None), ("Baking soda solution", 9, 6.4, None), ("Milk of magnesia", 10, 7.6, None),
-    ("Soap solution", 10, 8.1, None), ("Ammonia cleaner", 11, 8.6, None), ("Lime water", 12, 9.2, None),
+TESTS = [  # (item, true pH, situation index, seconds into that session, image quality issue)
+    ("Lemon juice", 2, 0, 40, None), ("White vinegar", 3, 0, 80, None), ("Orange juice", 4, 0, 120, None),
+    ("Black coffee", 5, 0, 150, None), ("Milk", 6, 2, 30, None), ("Tap water", 7, 2, 140, None),
+    ("Distilled water", 7, 3, 60, "glare"), ("Distilled water (recapture)", 7, 3, 150, None),
+    ("Sea water", 8, 1, 150, None), ("Baking soda solution", 9, 4, 140, None),
+    ("Milk of magnesia", 10, 5, 130, None), ("Soap solution", 10, 6, 120, None),
+    ("Ammonia cleaner", 11, 7, 140, None), ("Lime water", 12, 8, 140, None),
+    ("Tomato juice", 4, 9, 150, None), ("Rain water", 6, 6, 40, None), ("Egg white", 8, 0, 30, None),
+    ("Hand soap", 9, 2, 90, None), ("Bleach (diluted)", 12, 0, 100, None), ("Battery acid (diluted)", 1, 7, 30, None),
 ]
 
 
@@ -242,12 +272,11 @@ def make_tests(wb, readings):
     cols = ["Test ID", "Capture time", "Item tested", "Strip", "Captured colour (HEX)", "Swatch", "R", "G", "B",
             "L*", "a*", "b*", "Matched pH", "ΔE to match", "Runner-up pH", "ΔE runner-up", "Separation (ΔE)",
             "Sharpness", "Exposure", "Glare ratio", "Quality", "Light (lux)", "Temp (°C)", "Humidity (%RH)",
-            "Environment status", "Sync Δt (s)", "Reference pH", "Correct?", "Final verdict"]
+            "Environment status", "Sync Δt (s)", "Reference pH", "Correct?", "Final verdict", "Situation"]
     header(ws, 4, cols, [10, 20, 24, 11, 13, 8, 6, 6, 6, 7, 7, 7, 10, 10, 11, 11, 12, 10, 10, 10, 15,
-                         11, 10, 12, 16, 10, 11, 9, 46])
-    start = readings[0]["t"]
-    for k, (item, true_ph, minute, issue) in enumerate(TESTS, 1):
-        t = start + timedelta(seconds=int(minute * 60) + rng.randint(0, 3))
+                         11, 10, 12, 16, 10, 11, 9, 46, 34])
+    for k, (item, true_ph, sit, sec, issue) in enumerate(TESTS, 1):
+        t = SITUATIONS[sit][1] + timedelta(seconds=sec + rng.randint(0, 3))
         base = CHART[true_ph - 1]["rgb"]
         shade = rng.uniform(0.94, 1.03)
         rgb = tuple(int(min(255, max(0, c * shade + rng.gauss(0, 7)))) for c in base)
@@ -273,7 +302,8 @@ def make_tests(wb, readings):
                 verdict = f"pH {mph} - reliable reading"
         ws.append([f"T-{k:03d}", t, item, "pH 1-14", rgb2hex(rgb), "", *rgb, *(round(v, 2) for v in lab),
                    mph, d1v, rph, d2v, sep, sharp, expo, glare, "PASS" if q_ok else "FAIL: glare",
-                   env["light"], env["temp"], env["hum"], env["overall"], dt, true_ph, None, verdict])
+                   env["light"], env["temp"], env["hum"], env["overall"], dt, true_ph, None, verdict,
+                   env["situation"]])
         r = ws.max_row
         ws.cell(row=r, column=6).fill = PatternFill("solid", fgColor=rgb2hex(rgb)[1:])
         ws.cell(row=r, column=28, value=f'=IF(M{r}="","-",IF(M{r}=AA{r},"Yes","No"))')
@@ -285,7 +315,7 @@ def make_tests(wb, readings):
     status_colours(ws, f"Y5:Y{last}")
     ws.conditional_formatting.add(f"U5:U{last}", FormulaRule(formula=['LEFT(U5,4)="FAIL"'],
                                                              fill=PatternFill("solid", fgColor=FILL["ALERT"])))
-    ws.auto_filter.ref = f"A4:AC{last}"
+    ws.auto_filter.ref = f"A4:AD{last}"
     return last
 
 
@@ -309,6 +339,54 @@ def make_limits(wb):
         ws.append([L["name"], L["unit"], L["min"], L["max"], L["band"], L["low"], L["high"]])
     ws.append([])
     ws.append(["Overall", "", "", "", "", "OPTIMAL = all OK; CAUTION = any WARN", "NOT SUITABLE = any ALERT"])
+
+
+# ----------------------------------------------------------------- situations overview (formulas)
+def make_situations(wb, n_last):
+    ws = wb.create_sheet("Situations", 1)
+    title(ws, "Readings by situation", "Every value is an Excel formula over the 'Sensor Readings' sheet")
+    cols = ["Situation", "Readings", "Avg light (lux)", "Min light", "Max light", "Avg temp (°C)", "Min temp",
+            "Max temp", "Avg humidity (%RH)", "Min hum", "Max hum", "OPTIMAL", "CAUTION", "NOT SUITABLE",
+            "Main finding"]
+    header(ws, 4, cols, [38, 10, 14, 10, 10, 13, 9, 9, 16, 9, 9, 10, 10, 13, 50])
+    R = "'Sensor Readings'"
+    rng_ = lambda c: f"{R}!{c}$5:{c}${n_last}"
+    sit = rng_("M")
+    finding = {
+        0: "All channels inside limits - best time to test",
+        1: "Light far below 300 lux - camera cannot see true colours",
+        2: "Light just above the minimum - usable with caution",
+        3: "Light far above 1500 lux - glare washes out the pad colour",
+        4: "Temperature below 18 C - reaction is slow, colours develop late",
+        5: "Temperature above 32 C - pads react too fast and dry out",
+        6: "Temperature close to the 32 C maximum - caution",
+        7: "Humidity above 70 % - strips absorb moisture before use",
+        8: "Humidity below 30 % - pads dry before the colour settles",
+        9: "Light, temperature and humidity all out of limits at once",
+    }
+    for i, (name, *_rest) in enumerate(SITUATIONS):
+        r = 5 + i
+        ws.cell(row=r, column=1, value=name)
+        ws.cell(row=r, column=2, value=f'=COUNTIF({sit},A{r})')
+        for j, col in enumerate(("D", "E", "F")):
+            c0 = 3 + j * 3
+            ws.cell(row=r, column=c0, value=f'=ROUND(AVERAGEIF({sit},A{r},{rng_(col)}),1)')
+            ws.cell(row=r, column=c0 + 1, value=f'=MINIFS({rng_(col)},{sit},A{r})')
+            ws.cell(row=r, column=c0 + 2, value=f'=MAXIFS({rng_(col)},{sit},A{r})')
+        for j, stv in enumerate(("OPTIMAL", "CAUTION", "NOT SUITABLE")):
+            ws.cell(row=r, column=12 + j, value=f'=COUNTIFS({sit},A{r},{rng_("J")},"{stv}")')
+        ws.cell(row=r, column=15, value=finding[i])
+        for c in ws[r]:
+            c.border = BOX
+    tot = 5 + len(SITUATIONS)
+    ws.cell(row=tot, column=1, value="All situations").font = Font(bold=True)
+    for col in (2, 12, 13, 14):
+        L = ws.cell(row=5, column=col).column_letter
+        ws.cell(row=tot, column=col, value=f"=SUM({L}5:{L}{tot - 1})").font = Font(bold=True)
+    ws.conditional_formatting.add(f"L5:L{tot - 1}", FormulaRule(formula=["L5>0"], fill=PatternFill("solid", fgColor=FILL["OPTIMAL"])))
+    ws.conditional_formatting.add(f"M5:M{tot - 1}", FormulaRule(formula=["M5>0"], fill=PatternFill("solid", fgColor=FILL["CAUTION"])))
+    ws.conditional_formatting.add(f"N5:N{tot - 1}", FormulaRule(formula=["N5>0"], fill=PatternFill("solid", fgColor=FILL["NOT SUITABLE"])))
+    ws.freeze_panes = "B5"
 
 
 # ----------------------------------------------------------------- sheet 5: summary (formulas) + chart
@@ -382,6 +460,7 @@ def main():
     make_chart_sheet(wb)
     make_limits(wb)
     make_summary(wb, n_last, t_last)
+    make_situations(wb, n_last)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     wb.save(OUT)
     print(f"saved {OUT} ({len(readings)} readings, {len(TESTS)} strip tests)")
