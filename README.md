@@ -218,7 +218,7 @@ in the CSV/JSON output, and counted as *simulated* in the summary line.
 
 ## 9a. Cloud dashboard (Supabase + Vercel)
 
-**Live site:** https://chromaverdict.vercel.app
+**Live site:** https://chromaverdict-seven.vercel.app
 
 ![Dashboard overview](CHROMAVERDICT/docs/dashboard_overview.jpg)
 ![History and alerts](CHROMAVERDICT/docs/dashboard_history_alerts.jpg)

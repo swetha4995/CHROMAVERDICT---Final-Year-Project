@@ -4,7 +4,7 @@
 Set-Location $PSScriptRoot
 $env:SUPABASE_URL             = 'https://zjulfmqougbngpffoldk.supabase.co'
 $env:SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_MMVFb4x746x6aBr15SbW3w_hH5jsd2S'
-$env:VERIFY_BASE_URL          = 'https://chromaverdict.vercel.app/'   # report QR opens the website's 'Verify a report' panel
+$env:VERIFY_BASE_URL          = 'https://chromaverdict-seven.vercel.app/'   # report QR opens the website's 'Verify a report' panel
 $env:SIGNING_KEY_PATH         = Join-Path $PSScriptRoot 'signing.pem'   # private, never committed
 $env:DATA_DIR                 = Join-Path $PSScriptRoot 'data'
 if (-not (Test-Path $env:SIGNING_KEY_PATH)) {
