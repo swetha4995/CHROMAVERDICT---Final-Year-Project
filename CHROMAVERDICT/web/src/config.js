@@ -2,9 +2,9 @@
 // The publishable key is designed to be public: the database only lets it
 // READ readings (Row Level Security). It can never write or delete data.
 export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://neovmuincyfctyadklzm.supabase.co';
+  import.meta.env.VITE_SUPABASE_URL || 'https://zjulfmqougbngpffoldk.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_2TNZxfaarZHE7gtVRvhDOA_AIeSgCCy';
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_MMVFb4x746x6aBr15SbW3w_hH5jsd2S';
 
 export const DEVICE_ID = import.meta.env.VITE_DEVICE_ID || 'chromaverdict-esp32-01';
 

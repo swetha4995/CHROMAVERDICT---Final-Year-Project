@@ -1,4 +1,4 @@
--- CHROMAVERDICT: complete database setup for ONE Supabase project (neovmuincyfctyadklzm).
+-- CHROMAVERDICT: complete database setup for ONE Supabase project (zjulfmqougbngpffoldk).
 -- Supabase -> SQL Editor -> New query -> paste this WHOLE file -> Run. Safe to run again.
 -- Success = the result grid at the bottom shows 'CHROMAVERDICT setup complete'.
 -- If a red error appears instead, nothing was saved: copy the error text and fix/report it.
@@ -224,7 +224,9 @@ revoke all on function public.purge_old_readings(integer) from public, anon, aut
 do $$
 begin
   alter publication supabase_realtime add table public.readings;
-exception when duplicate_object then null;
+exception
+  when duplicate_object then null;
+  when others then raise warning 'realtime not enabled for readings (%): enable it in Database -> Publications', sqlerrm;
 end $$;
 
 -- ---------------------------------------------------------------------------
