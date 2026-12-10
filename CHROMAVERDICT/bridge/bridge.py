@@ -223,17 +223,21 @@ def run(settings: Settings) -> None:
     last_upload = 0.0
     last_json = time.time()
 
+    def reconnect() -> serial.Serial:
+        log("USB connection lost (cable, reset or another program took the port) - reconnecting")
+        try:
+            ser.close()
+        except Exception:
+            pass
+        new = open_serial(settings)
+        _active["ser"] = new
+        return new
+
     while True:
         try:
             raw = ser.readline()
         except (serial.SerialException, OSError):
-            log("USB connection lost - reconnecting")
-            try:
-                ser.close()
-            except Exception:
-                pass
-            ser = open_serial(settings)
-            _active["ser"] = ser
+            ser = reconnect()
             last_json = time.time()
             continue
 
@@ -253,7 +257,10 @@ def run(settings: Settings) -> None:
                 log(f"{summarise(payload)}  [{status} #{uploader.sent}]")
         elif time.time() - last_json > 8:
             # Firmware restarted or still in table mode: ask for JSON again.
-            ser.write(b"j\n")
+            try:
+                ser.write(b"j\n")
+            except (serial.SerialException, OSError):
+                ser = reconnect()
             last_json = time.time()
 
         uploader.flush()

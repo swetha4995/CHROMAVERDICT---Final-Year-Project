@@ -4,15 +4,26 @@ import type { Reading, LuxSource, EnvMatch } from '../types';
 
 // Column names of public.readings, as defined in database/schema.sql.
 export const READINGS = { table: 'readings', device: 'device_id', time: 'created_at', temp: 'temp_c',
-  hum: 'hum_pct', lux: 'lux', luxSource: 'lux_source' } as const;
+  hum: 'hum_pct', lux: 'lux', luxSource: 'lux_source', tempSource: 'temp_source', humSource: 'hum_source',
+  overall: 'overall', alerts: 'alerts' } as const;
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const src = (v: unknown) => (['REAL', 'SIM', 'HOLD'].includes(String(v)) ? v : null) as LuxSource | null;
+const OVERALLS = ['OPTIMAL', 'SUITABLE (DEMO)', 'CAUTION', 'NOT SUITABLE'];
 export const toReading = (r: Row): Reading => ({
   time: new Date(String(r[READINGS.time])), temperatureC: num(r[READINGS.temp]), humidityPct: num(r[READINGS.hum]),
   lux: num(r[READINGS.lux]),
-  luxSource: (['REAL', 'SIM', 'HOLD'].includes(String(r[READINGS.luxSource])) ? r[READINGS.luxSource] : null) as LuxSource | null,
+  luxSource: src(r[READINGS.luxSource]), tempSource: src(r[READINGS.tempSource]), humSource: src(r[READINGS.humSource]),
+  overall: (OVERALLS.includes(String(r[READINGS.overall])) ? r[READINGS.overall] : null) as Reading['overall'],
+  alerts: Array.isArray(r[READINGS.alerts]) ? (r[READINGS.alerts] as unknown[]).map(String) : [],
 });
+
+/** Limits the ESP32 last reported (devices.limits); falls back to the firmware defaults. */
+export async function fetchLimits() {
+  const { data } = await supabase.from('devices').select('limits').eq('device_id', config.deviceId).maybeSingle();
+  return (data?.limits ?? {}) as Record<string, { min?: number | null; max?: number | null }>;
+}
 
 export async function fetchRecent(limit = 120): Promise<Reading[]> {
   const { data, error } = await supabase.from(READINGS.table).select('*').eq(READINGS.device, config.deviceId)

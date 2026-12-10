@@ -1,4 +1,12 @@
 import { ExpoConfig } from 'expo/config';
+import { withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
+
+// The analysis pipeline runs on the laptop over plain http on the local Wi-Fi; allow that in release builds too.
+const withCleartext: ConfigPlugin = (cfg) => withAndroidManifest(cfg, (c) => {
+  const app = c.modResults.manifest.application?.[0];
+  if (app) app.$['android:usesCleartextTraffic'] = 'true';
+  return c;
+});
 // Secrets/keys come from environment (.env -> EXPO_PUBLIC_*). Nothing is hardcoded here.
 const config: ExpoConfig = {
   name: 'CHROMAVERDICT', slug: 'chromaverdict', version: '0.1.0', orientation: 'portrait',
@@ -11,4 +19,4 @@ const config: ExpoConfig = {
     'expo-secure-store',
   ],
 };
-export default config;
+export default withCleartext(config);

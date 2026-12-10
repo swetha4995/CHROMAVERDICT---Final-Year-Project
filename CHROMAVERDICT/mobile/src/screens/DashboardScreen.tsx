@@ -1,8 +1,9 @@
 import React from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Btn, Card, Chip, H, Screen, T } from '../components/ui';
 import { useLiveReadings } from '../hooks/useLiveReadings';
 import { useFlow } from '../flow';
+import { ConditionsBanner } from '../components/ConditionsBanner';
 
 export default function DashboardScreen({ navigation }: any) {
   const { latest, stale, conn } = useLiveReadings(); const flow = useFlow();
@@ -11,6 +12,7 @@ export default function DashboardScreen({ navigation }: any) {
     <Card><T muted>Sensor unit</T>
       <Chip label={conn === 'live' && !stale ? 'LIVE' : stale ? 'STALE / OFFLINE' : 'CONNECTING'} tone={conn === 'live' && !stale ? 'ok' : 'warn'} />
       <T muted>{latest ? `Last reading ${latest.time.toLocaleTimeString()}` : 'No readings yet'}</T>
+      <View style={{ marginTop: 8 }}><ConditionsBanner latest={latest} stale={stale} /></View>
       <Btn tone="ghost" label="Open live environment" onPress={() => navigation.navigate('Live')} /></Card>
     <Btn label="New test session" onPress={() => { flow.reset(); navigation.navigate('NewSession'); }} />
     <Btn tone="ghost" label="History" onPress={() => navigation.navigate('History')} />

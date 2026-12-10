@@ -1,5 +1,7 @@
 export type LuxSource = 'REAL' | 'SIM' | 'HOLD';
-export interface Reading { time: Date; temperatureC: number | null; humidityPct: number | null; lux: number | null; luxSource: LuxSource | null; }
+export type Overall = 'OPTIMAL' | 'SUITABLE (DEMO)' | 'CAUTION' | 'NOT SUITABLE';
+export interface Reading { time: Date; temperatureC: number | null; humidityPct: number | null; lux: number | null; luxSource: LuxSource | null;
+  tempSource?: LuxSource | null; humSource?: LuxSource | null; overall?: Overall | null; alerts?: string[]; }
 export type SyncStatus = 'fresh' | 'stale' | 'missing';
 export interface EnvMatch { status: SyncStatus; reading: Reading | null; deltaS: number | null; warnings: string[]; }
 export interface AnalysisResponse {
